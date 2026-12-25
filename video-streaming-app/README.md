@@ -24,17 +24,22 @@ video-streaming-app/
     ├── app/
     │   ├── api/videos/[id]/playback/route.ts
     │   ├── api/videos/[id]/progress/route.ts
+    │   ├── api/videos/[id]/view/route.ts
+    │   ├── api/admin/direct-upload/route.ts
+    │   ├── api/admin/videos/route.ts
+    │   ├── api/admin/videos/[id]/route.ts
     │   ├── account/              # Reserved
-    │   ├── admin/                # Reserved
     │   ├── globals.css
     │   ├── layout.tsx
     │   ├── page.tsx                 # /
     │   ├── pricing/              # Reserved
+    │   ├── admin/page.tsx
     │   ├── watch/
     │   │   └── [slug]/
     │   │       └── page.tsx
     ├── components/
     │   ├── catalog-browser.tsx
+    │   ├── admin-video-manager.tsx
     │   └── video-player.tsx
     ├── lib/
     │   └── supabase/
@@ -44,17 +49,19 @@ video-streaming-app/
         └── database.ts
 ```
 
-Implemented routes are `/` and `/watch/[slug]`. The remaining account, pricing,
-and admin routes are reserved for later work.
+Implemented routes are `/`, `/watch/[slug]`, and `/admin`. The account and
+pricing routes are reserved for later work.
 
 ## Database schema
 
 Apply [`supabase/schema.sql`](supabase/schema.sql) to a Supabase project. It
 defines `videos`, `profiles`, `subscriptions`, and `purchases`, plus
-`saved_videos` and `video_progress`. `videos` stores free/paid access, category,
-and preview metadata. Cloudflare Stream IDs remain server-only at the database
-API level; the playback route checks entitlement and issues a signed playback
-token for paid titles.
+`saved_videos` `video_progress`, and `video_views`. `videos` stores free, subscription, and
+rental access tiers, rental prices, category, and preview metadata. Cloudflare
+Stream IDs remain server-only at the database API level; the playback route
+checks entitlement and issues a signed playback token for restricted titles.
+Admin access is checked from the authenticated user's `profiles.role` in page
+and API handlers and again by video-table RLS policies.
 
 ## Environment
 
@@ -71,6 +78,9 @@ Cloudflare API token server-side; never expose them through `NEXT_PUBLIC_*`.
 - HLS.js quality caps, 360p/480p data-saver choices, and playback speed controls
 - Signed-in resume state in Postgres; guest resume state in local storage
 - Accessible keyboard shortcuts: Space, F, M, and left/right seek
+- Admin video CRUD, publishing controls, role-restricted metrics, and direct
+  Cloudflare Stream uploads (TUS chunks for files over 200 MiB). View stats
+  count one play per signed-in viewer, video, and day.
 
 Run `npm install`, copy `.env.example` to `.env.local`, configure the Supabase
 and Cloudflare settings, apply `supabase/schema.sql`, and then run `npm run dev`.

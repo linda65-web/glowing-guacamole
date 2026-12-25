@@ -35,5 +35,10 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/watch/:path*", "/api/videos/:path*"],
+  matcher: [
+    "/admin/:path*",
+    "/api/admin/:path*",
+    "/watch/:path*",
+    "/api/videos/:path*",
+  ],
 };

@@ -85,11 +85,16 @@ export function CatalogBrowser({ videos }: { videos: VideoRow[] }) {
                   height={360}
                   loading="lazy"
                   quality={72}
+                  unoptimized
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                   className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
                 />
                 <span className="absolute left-3 top-3 rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur">
-                  {video.access_tier === "paid" ? "Member film" : "Free"}
+                  {video.access_tier === "subscription"
+                    ? "Members"
+                    : video.access_tier === "rental"
+                      ? "Rental"
+                      : "Free"}
                 </span>
                 <span className="absolute bottom-3 right-3 rounded bg-black/75 px-2 py-1 text-[11px] text-white">
                   {filmLength(video.duration_seconds)}

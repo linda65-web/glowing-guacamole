@@ -2,11 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { VideoPlayer } from "@/components/video-player";
+import { viewerCanWatch } from "@/lib/video-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { VideoRow } from "@/types/database";
 
 const videoColumns =
-  "id, slug, title, description, kind, status, category, access_tier, preview_duration_seconds, parent_video_id, season_number, episode_number, release_year, duration_seconds, poster_url, published_at, created_at, updated_at";
+  "id, slug, title, description, kind, status, category, access_tier, rental_price_cents, preview_duration_seconds, parent_video_id, season_number, episode_number, release_year, duration_seconds, poster_url, published_at, created_at, updated_at";
 
 const fallbackPoster =
   "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1400&q=78";
@@ -77,41 +78,16 @@ export default async function WatchPage({
     data: { user },
     error: authError,
   } = await supabase.auth.getUser();
-  if (authError) {
+  if (authError && authError.name !== "AuthSessionMissingError") {
     throw new Error(`Could not verify your account: ${authError.message}`);
   }
   const isSignedIn = Boolean(user);
-  let isEntitled = video.access_tier === "free";
-  if (!isEntitled && user) {
-    const [subscriptionResult, purchaseResult] = await Promise.all([
-      supabase
-        .from("subscriptions")
-        .select("id")
-        .eq("user_id", user.id)
-        .in("status", ["active", "trialing"])
-        .limit(1),
-      supabase
-        .from("purchases")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("video_id", video.id)
-        .eq("status", "completed")
-        .limit(1),
-    ]);
-    if (subscriptionResult.error) {
-      throw new Error(
-        `Could not check membership status: ${subscriptionResult.error.message}`,
-      );
-    }
-    if (purchaseResult.error) {
-      throw new Error(
-        `Could not check film access: ${purchaseResult.error.message}`,
-      );
-    }
-    isEntitled =
-      (subscriptionResult.data?.length ?? 0) > 0 ||
-      (purchaseResult.data?.length ?? 0) > 0;
-  }
+  const isEntitled = await viewerCanWatch(
+    supabase,
+    video.id,
+    video.access_tier,
+    user?.id ?? null,
+  );
 
   const hasPlayer = video.kind !== "series";
   const poster = video.poster_url || fallbackPoster;
@@ -156,25 +132,30 @@ export default async function WatchPage({
                 height={788}
                 priority
                 quality={78}
+                unoptimized
                 sizes="(max-width: 1280px) 100vw, 1280px"
                 className="h-full w-full object-cover opacity-70"
               />
               <div className="absolute inset-0 grid place-items-center bg-black/45 p-6 text-center">
                 <div className="max-w-md">
                   <span className="inline-flex rounded-full border border-white/20 bg-black/40 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#c9f36a]">
-                    Member film
+                    {video.access_tier === "rental" ? "Rental film" : "Member film"}
                   </span>
                   <h2 className="mt-4 text-2xl font-semibold sm:text-4xl">
                     This story is waiting for you.
                   </h2>
                   <p className="mt-3 text-sm leading-6 text-zinc-200">
-                    Join Frame to unlock this film and the full collection.
+                    {video.access_tier === "rental"
+                      ? "Rent this film to stream it for a limited time."
+                      : "Join Frame to unlock this film and the full collection."}
                   </p>
                   <Link
                     href="/pricing"
                     className="mt-6 inline-flex rounded-full bg-[#c9f36a] px-5 py-3 text-sm font-bold text-[#10120b] transition hover:bg-[#d8ff80]"
                   >
-                    Explore membership
+                    {video.access_tier === "rental"
+                      ? `Rent for $${((video.rental_price_cents ?? 0) / 100).toFixed(2)}`
+                      : "Explore membership"}
                   </Link>
                 </div>
               </div>
@@ -189,6 +170,7 @@ export default async function WatchPage({
               height={788}
               priority
               quality={78}
+              unoptimized
               sizes="(max-width: 1280px) 100vw, 1280px"
               className="h-full w-full object-cover opacity-60"
             />
@@ -228,7 +210,7 @@ export default async function WatchPage({
                 </span>
               ) : (
                 <span className="rounded-full border border-white/15 px-2.5 py-1 text-zinc-300">
-                  Member film
+                  {video.access_tier === "rental" ? "Rental" : "Members"}
                 </span>
               )}
             </div>

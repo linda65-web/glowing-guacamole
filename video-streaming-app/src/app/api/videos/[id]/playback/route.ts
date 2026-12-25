@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { viewerCanWatch } from "@/lib/video-access";
 
 type VideoAccess = {
   id: string;
   status: "draft" | "published" | "archived";
-  access_tier: "free" | "paid";
+  access_tier: "free" | "subscription" | "rental";
 };
 
 export async function GET(
@@ -32,55 +33,36 @@ export async function GET(
   }
   const video = videoData as VideoAccess;
 
-  if (video.access_tier === "paid") {
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError) {
-      return NextResponse.json(
-        { error: "Could not verify your account." },
-        { status: 401 },
-      );
-    }
-    if (!user) {
-      return NextResponse.json(
-        { error: "A membership or purchase is required." },
-        { status: 401 },
-      );
-    }
-
-    const [subscriptionResult, purchaseResult] = await Promise.all([
-      supabase
-        .from("subscriptions")
-        .select("id")
-        .eq("user_id", user.id)
-        .in("status", ["active", "trialing"])
-        .limit(1),
-      supabase
-        .from("purchases")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("video_id", video.id)
-        .eq("status", "completed")
-        .limit(1),
-    ]);
-
-    if (subscriptionResult.error || purchaseResult.error) {
-      return NextResponse.json(
-        { error: "Could not verify film access." },
-        { status: 500 },
-      );
-    }
-    if (
-      !subscriptionResult.data?.length &&
-      !purchaseResult.data?.length
-    ) {
-      return NextResponse.json(
-        { error: "A membership or purchase is required." },
-        { status: 403 },
-      );
-    }
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+  if (authError && authError.name !== "AuthSessionMissingError") {
+    return NextResponse.json(
+      { error: "Could not verify your account." },
+      { status: 401 },
+    );
+  }
+  let isEntitled: boolean;
+  try {
+    isEntitled = await viewerCanWatch(
+      supabase,
+      video.id,
+      video.access_tier,
+      user?.id ?? null,
+    );
+  } catch (error) {
+    console.error("Could not verify playback entitlement.", error);
+    return NextResponse.json(
+      { error: "Could not verify film access." },
+      { status: 500 },
+    );
+  }
+  if (!isEntitled) {
+    return NextResponse.json(
+      { error: "A current membership or rental is required." },
+      { status: 403 },
+    );
   }
 
   const admin = createSupabaseAdminClient();
@@ -111,7 +93,7 @@ export async function GET(
   }
 
   let playbackId = source.cloudflare_video_id;
-  if (video.access_tier === "paid") {
+  if (video.access_tier !== "free") {
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const apiToken = process.env.CLOUDFLARE_API_TOKEN;
     if (!accountId || !apiToken) {

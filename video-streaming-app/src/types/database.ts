@@ -21,7 +21,8 @@ export type VideoRow = {
   kind: "film" | "series" | "episode";
   status: "draft" | "published" | "archived";
   category: string;
-  access_tier: "free" | "paid";
+  access_tier: "free" | "subscription" | "rental";
+  rental_price_cents: number | null;
   preview_duration_seconds: number | null;
   parent_video_id: string | null;
   season_number: number | null;
@@ -70,11 +71,13 @@ export type Database = {
         id: string;
         user_id: string;
         video_id: string;
+        purchase_type: "rental";
         status: "pending" | "completed" | "refunded";
         amount_minor: number;
         currency: string;
         billing_payment_id: string | null;
         purchased_at: string | null;
+        expires_at: string | null;
         created_at: string;
       }>;
       saved_videos: Table<{
@@ -88,13 +91,25 @@ export type Database = {
         position_seconds: number;
         updated_at: string;
       }>;
+      video_views: Table<{
+        id: string;
+        video_id: string;
+        viewer_id: string;
+        viewed_on: string;
+        viewed_at: string;
+      }>;
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      admin_dashboard_stats: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+    };
     Enums: {
       video_kind: "film" | "series" | "episode";
       video_status: "draft" | "published" | "archived";
-      video_access_tier: "free" | "paid";
+      video_access_tier: "free" | "subscription" | "rental";
       profile_role: "viewer" | "admin";
       subscription_status:
         | "incomplete"
@@ -104,6 +119,7 @@ export type Database = {
         | "canceled"
         | "unpaid";
       purchase_status: "pending" | "completed" | "refunded";
+      purchase_type: "rental";
     };
     CompositeTypes: { [_ in never]: never };
   };

@@ -33,6 +33,7 @@ export function VideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const resumePositionRef = useRef(0);
+  const viewRecordedRef = useRef(false);
   const [isInView, setIsInView] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -168,7 +169,19 @@ export function VideoPlayer({
       }
     };
     const handleTimeUpdate = () => setCurrentTime(video.currentTime);
-    const handlePlay = () => setIsPlaying(true);
+    const handlePlay = () => {
+      setIsPlaying(true);
+      if (isSignedIn && !viewRecordedRef.current) {
+        viewRecordedRef.current = true;
+        void fetch(`/api/videos/${videoId}/view`, { method: "POST" }).catch(
+          (error: unknown) => {
+            setProgressError(
+              error instanceof Error ? error.message : "View could not be recorded.",
+            );
+          },
+        );
+      }
+    };
     const handlePause = () => {
       setIsPlaying(false);
       void saveProgress().catch((error: unknown) => {
@@ -190,7 +203,7 @@ export function VideoPlayer({
       video.removeEventListener("play", handlePlay);
       video.removeEventListener("pause", handlePause);
     };
-  }, [durationSeconds, hasLoadedProgress, saveProgress]);
+  }, [durationSeconds, hasLoadedProgress, isSignedIn, saveProgress, videoId]);
 
   useEffect(() => {
     const video = videoRef.current;

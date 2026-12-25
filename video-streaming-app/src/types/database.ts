@@ -98,12 +98,25 @@ export type Database = {
         viewed_on: string;
         viewed_at: string;
       }>;
+      playback_token_limits: Table<{
+        user_id: string;
+        window_started_at: string;
+        request_count: number;
+      }>;
     };
     Views: { [_ in never]: never };
     Functions: {
       admin_dashboard_stats: {
         Args: Record<string, never>;
         Returns: Json;
+      };
+      consume_playback_token_limit: {
+        Args: {
+          p_user_id: string;
+          p_limit: number;
+          p_window_seconds: number;
+        };
+        Returns: boolean;
       };
     };
     Enums: {

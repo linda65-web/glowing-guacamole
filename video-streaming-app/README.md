@@ -56,12 +56,19 @@ pricing routes are reserved for later work.
 
 Apply [`supabase/schema.sql`](supabase/schema.sql) to a Supabase project. It
 defines `videos`, `profiles`, `subscriptions`, and `purchases`, plus
-`saved_videos` `video_progress`, and `video_views`. `videos` stores free, subscription, and
-rental access tiers, rental prices, category, and preview metadata. Cloudflare
-Stream IDs remain server-only at the database API level; the playback route
-checks entitlement and issues a signed playback token for restricted titles.
-Admin access is checked from the authenticated user's `profiles.role` in page
-and API handlers and again by video-table RLS policies.
+`saved_videos`, `video_progress`, and `video_views`. `videos` stores free,
+subscription, and rental access tiers, rental prices, category, and preview
+metadata. Cloudflare Stream IDs remain server-only at the database API level;
+the playback route checks entitlement and issues a signed playback token for
+restricted titles. Admin access is checked from the authenticated user's
+`profiles.role` in page and API handlers and again by video-table RLS policies.
+
+For a database that already has the schema, apply the SQL files in
+[`supabase/migrations`](supabase/migrations) in order before deploying updates.
+
+No billing provider or webhook is configured yet. Subscription and rental rows
+must be written by a trusted billing integration; failed-renewal grace periods,
+cancellation timing, and rental purchase expiry are not automated.
 
 ## Environment
 

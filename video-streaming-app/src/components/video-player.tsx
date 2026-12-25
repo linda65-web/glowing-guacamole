@@ -11,7 +11,7 @@ type VideoPlayerProps = {
   isSignedIn: boolean;
 };
 
-type PlaybackResponse = { hlsUrl: string };
+type PlaybackResponse = { hlsUrl: string; expiresAt: string | null };
 type ProgressResponse = { positionSeconds: number };
 type QualityLevel = { height: number };
 
@@ -88,35 +88,97 @@ export function VideoPlayer({
   useEffect(() => {
     let disposed = false;
     let hls: Hls | null = null;
+    let HlsConstructor: typeof import("hls.js").default | null = null;
+    let refreshTimer: number | null = null;
     const video = videoRef.current;
     if (!isInView || !video) return;
+    const media = video;
+
+    async function requestPlayback(): Promise<PlaybackResponse> {
+      const response = await fetch(`/api/videos/${videoId}/playback`, {
+        cache: "no-store",
+      });
+      const result = (await response.json()) as PlaybackResponse & {
+        error?: string;
+      };
+      if (!response.ok || !result.hlsUrl) {
+        throw new Error(result.error ?? "This film is not available to play.");
+      }
+      return result;
+    }
+
+    function scheduleRefresh(expiresAt: string | null) {
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+      if (!expiresAt) return;
+      const remainingMs = Date.parse(expiresAt) - Date.now();
+      const refreshInMs = Math.max(
+        1000,
+        remainingMs - Math.min(60_000, remainingMs * 0.1),
+      );
+      refreshTimer = window.setTimeout(() => {
+        void refreshPlayback();
+      }, refreshInMs);
+    }
+
+    async function refreshPlayback() {
+      try {
+        const nextPlayback = await requestPlayback();
+        if (disposed) return;
+        scheduleRefresh(nextPlayback.expiresAt);
+
+        const wasPlaying = !media.paused;
+        const resumeAt = media.currentTime;
+        if (hls && HlsConstructor) {
+          const instance = hls;
+          const event = HlsConstructor.Events.MANIFEST_PARSED;
+          const handleRefreshedManifest = () => {
+            instance.off(event, handleRefreshedManifest);
+            if (resumeAt > 0 && Number.isFinite(resumeAt)) {
+              media.currentTime = resumeAt;
+            }
+            if (wasPlaying) void media.play();
+          };
+          instance.on(event, handleRefreshedManifest);
+          instance.loadSource(nextPlayback.hlsUrl);
+          return;
+        }
+
+        const restoreNativePlayback = () => {
+          media.removeEventListener("loadedmetadata", restoreNativePlayback);
+          if (resumeAt > 0 && Number.isFinite(resumeAt)) {
+            media.currentTime = resumeAt;
+          }
+          if (wasPlaying) void media.play();
+        };
+        media.addEventListener("loadedmetadata", restoreNativePlayback);
+        media.src = nextPlayback.hlsUrl;
+        media.load();
+      } catch (error) {
+        if (!disposed) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Could not refresh playback access.",
+          );
+          media.pause();
+        }
+      }
+    }
 
     async function loadPlayback() {
       try {
-        if (!video) return;
-        const playbackResponse = await fetch(
-          `/api/videos/${videoId}/playback`,
-          { cache: "no-store" },
-        );
-        if (!playbackResponse.ok) {
-          const failure = (await playbackResponse.json()) as {
-            error?: string;
-          };
-          throw new Error(
-            failure.error ?? "This film is not available to play right now.",
-          );
-        }
-        const { hlsUrl } = (await playbackResponse.json()) as PlaybackResponse;
+        const playback = await requestPlayback();
         if (disposed) return;
+        scheduleRefresh(playback.expiresAt);
 
-        if (video.canPlayType("application/vnd.apple.mpegurl")) {
-          video.src = hlsUrl;
-          video.load();
+        if (media.canPlayType("application/vnd.apple.mpegurl")) {
+          media.src = playback.hlsUrl;
+          media.load();
           setIsLoading(false);
         } else {
           const HlsModule = await import("hls.js");
           if (disposed) return;
-          const HlsConstructor = HlsModule.default;
+          HlsConstructor = HlsModule.default;
           if (!HlsConstructor.isSupported()) {
             throw new Error("HLS playback is not supported in this browser.");
           }
@@ -137,8 +199,8 @@ export function VideoPlayer({
               setIsLoading(false);
             }
           });
-          hls.attachMedia(video);
-          hls.loadSource(hlsUrl);
+          hls.attachMedia(media);
+          hls.loadSource(playback.hlsUrl);
         }
       } catch (error) {
         if (!disposed) {
@@ -153,6 +215,7 @@ export function VideoPlayer({
     void loadPlayback();
     return () => {
       disposed = true;
+      if (refreshTimer !== null) window.clearTimeout(refreshTimer);
       hls?.destroy();
       hlsRef.current = null;
     };

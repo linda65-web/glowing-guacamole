@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { getAdminContext } from "@/lib/admin-auth";
 import { parseAdminVideoPayload } from "@/lib/admin-video";
@@ -134,6 +135,7 @@ export async function PUT(
   if (!data) {
     return NextResponse.json({ error: "Video not found." }, { status: 404 });
   }
+  revalidateTag("public-catalog");
   return NextResponse.json({ video: data });
 }
 
@@ -161,5 +163,6 @@ export async function DELETE(
   if (!data) {
     return NextResponse.json({ error: "Video not found." }, { status: 404 });
   }
+  revalidateTag("public-catalog");
   return NextResponse.json({ deleted: true });
 }

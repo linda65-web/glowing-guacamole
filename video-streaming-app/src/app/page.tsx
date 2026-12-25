@@ -1,11 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { VideoRow } from "@/types/database";
+import { getPublicCatalog } from "@/lib/catalog";
 import { CatalogBrowser } from "@/components/catalog-browser";
-
-const catalogColumns =
-  "id, slug, title, description, kind, status, category, access_tier, rental_price_cents, preview_duration_seconds, parent_video_id, season_number, episode_number, release_year, duration_seconds, poster_url, published_at, created_at, updated_at";
 
 const featuredFallback = {
   src: "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=2000&q=80",
@@ -15,19 +11,7 @@ const featuredFallback = {
 export const dynamic = "force-dynamic";
 
 export default async function CatalogPage() {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("videos")
-    .select(catalogColumns)
-    .eq("status", "published")
-    .neq("kind", "episode")
-    .order("published_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`Could not load the film catalog: ${error.message}`);
-  }
-
-  const videos = (data ?? []) as VideoRow[];
+  const videos = await getPublicCatalog();
 
   return (
     <main className="min-h-screen">

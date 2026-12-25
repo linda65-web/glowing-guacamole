@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { parseAdminVideoPayload } from "@/lib/admin-video";
 import { getAdminContext } from "@/lib/admin-auth";
@@ -136,5 +137,6 @@ export async function POST(request: NextRequest) {
       { status },
     );
   }
+  revalidateTag("public-catalog");
   return NextResponse.json({ video: data }, { status: 201 });
 }

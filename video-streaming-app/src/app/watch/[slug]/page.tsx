@@ -82,12 +82,13 @@ export default async function WatchPage({
     throw new Error(`Could not verify your account: ${authError.message}`);
   }
   const isSignedIn = Boolean(user);
-  const isEntitled = await viewerCanWatch(
+  const entitlement = await viewerCanWatch(
     supabase,
     video.id,
     video.access_tier,
     user?.id ?? null,
   );
+  const isEntitled = entitlement.entitled;
 
   const hasPlayer = video.kind !== "series";
   const poster = video.poster_url || fallbackPoster;

@@ -43,9 +43,9 @@ export async function GET(
       { status: 401 },
     );
   }
-  let isEntitled: boolean;
+  let entitlement;
   try {
-    isEntitled = await viewerCanWatch(
+    entitlement = await viewerCanWatch(
       supabase,
       video.id,
       video.access_tier,
@@ -58,7 +58,7 @@ export async function GET(
       { status: 500 },
     );
   }
-  if (!isEntitled) {
+  if (!entitlement.entitled) {
     return NextResponse.json(
       { error: "A current membership or rental is required." },
       { status: 403 },
@@ -93,6 +93,7 @@ export async function GET(
   }
 
   let playbackId = source.cloudflare_video_id;
+  let playbackExpiresAt: string | null = null;
   if (video.access_tier !== "free") {
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const apiToken = process.env.CLOUDFLARE_API_TOKEN;
@@ -100,6 +101,48 @@ export async function GET(
       return NextResponse.json(
         { error: "Secure paid playback is not configured." },
         { status: 503 },
+      );
+    }
+
+    if (!user || !entitlement.expiresAt) {
+      return NextResponse.json(
+        { error: "A current membership or rental is required." },
+        { status: 403 },
+      );
+    }
+
+    const rateLimiter = createSupabaseAdminClient();
+    const { data: withinLimit, error: rateLimitError } = await rateLimiter.rpc(
+      "consume_playback_token_limit",
+      {
+        p_user_id: user.id,
+        p_limit: 12,
+        p_window_seconds: 900,
+      },
+    );
+    if (rateLimitError) {
+      console.error("Could not enforce playback token rate limit.", rateLimitError);
+      return NextResponse.json(
+        { error: "Playback is temporarily unavailable." },
+        { status: 503 },
+      );
+    }
+    if (!withinLimit) {
+      return NextResponse.json(
+        { error: "Too many playback refreshes. Try again shortly." },
+        { status: 429, headers: { "retry-after": "900" } },
+      );
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const entitlementExpiry = Math.floor(
+      new Date(entitlement.expiresAt).getTime() / 1000,
+    );
+    const tokenExpiry = Math.min(now + 10 * 60, entitlementExpiry);
+    if (!Number.isFinite(tokenExpiry) || tokenExpiry <= now) {
+      return NextResponse.json(
+        { error: "Your playback entitlement has expired." },
+        { status: 403 },
       );
     }
 
@@ -114,7 +157,7 @@ export async function GET(
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            exp: Math.floor(Date.now() / 1000) + 60 * 60,
+            exp: tokenExpiry,
           }),
           cache: "no-store",
         },
@@ -150,11 +193,13 @@ export async function GET(
       );
     }
     playbackId = tokenBody.result.token;
+    playbackExpiresAt = new Date(tokenExpiry * 1000).toISOString();
   }
 
   return NextResponse.json(
     {
       hlsUrl: `https://customer-${customerCode}.cloudflarestream.com/${playbackId}/manifest/video.m3u8`,
+      expiresAt: playbackExpiresAt,
     },
     { headers: { "cache-control": "private, no-store" } },
   );

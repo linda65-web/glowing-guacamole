@@ -47,12 +47,13 @@ export async function POST(
 
   let canWatch: boolean;
   try {
-    canWatch = await viewerCanWatch(
+    const entitlement = await viewerCanWatch(
       supabase,
       videoData.id,
       (videoData as VideoAccess).access_tier,
       user?.id ?? null,
     );
+    canWatch = entitlement.entitled;
   } catch (error) {
     console.error("Could not verify view entitlement.", error);
     return NextResponse.json(

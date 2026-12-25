@@ -27,6 +27,7 @@
 *.log
 *.sql
 *.sqlite
+!/video-streaming-app/supabase/migrations/*.sql
 
 # OS generated files #
 ######################

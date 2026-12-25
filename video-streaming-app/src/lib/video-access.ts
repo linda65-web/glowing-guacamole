@@ -25,10 +25,12 @@ export async function viewerCanWatch(
     const now = new Date().toISOString();
     const { data, error } = await supabase
       .from("subscriptions")
-      .select("id, current_period_end")
+      .select("id, current_period_end, cancel_at_period_end")
       .eq("user_id", userId)
-      .in("status", ["active", "trialing"])
       .gt("current_period_end", now)
+      .or(
+        "status.in.(active,trialing),and(status.eq.canceled,cancel_at_period_end.eq.true)",
+      )
       .order("current_period_end", { ascending: false })
       .limit(1);
     if (error) throw new Error(`Could not check membership: ${error.message}`);
